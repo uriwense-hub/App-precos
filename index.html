@@ -252,8 +252,8 @@
     }
 
     function limparTexto(str) {
-      return str
-        .replace(/\.{3,}/g, " ")
+      return String(str || "")
+        .replace(/\.{2,}|-{2,}|_{2,}|!{2,}/g, " ")
         .replace(/\s+/g, " ")
         .trim();
     }
@@ -266,33 +266,35 @@
         const linha = limparTexto(raw);
         if (!linha) continue;
         if (/descontinuad/i.test(linha)) continue;
+        if (/^(c[oó]digo|produto|pre[cç]o|tabela de pre[cç]os|p[aá]gina\s+\d+|comercial ribeiro wense)/i.test(linha)) continue;
 
-        const precoMatches = [...linha.matchAll(/R\$\s*\d{1,3}(?:\.\d{3})*,\d{2}|R\$\s*\d+,\d{2}/gi)];
-        if (!precoMatches.length) continue;
+        // Aceita "R$ 58,00" ou apenas "58,00" / "1.298,00" no final da linha
+        const precoMatch = linha.match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/);
+        if (!precoMatch) continue;
 
-        const ultimoPreco = precoMatches[precoMatches.length - 1];
-        const preco = ultimoPreco[0].replace(/\s+/g, " ").trim();
-        const antesPreco = linha.slice(0, ultimoPreco.index).replace(/[|\-]+$/, "").trim();
+        const preco = `R$ ${precoMatch[1].trim()}`;
+        const antesPreco = linha.slice(0, precoMatch.index).replace(/[|\-]+$/, "").trim();
         if (!antesPreco) continue;
 
         let codigo = "";
         let nome = "";
 
-        const matchInicio = antesPreco.match(/^([A-Za-z0-9_-]{3,18})\s+(.+)$/);
+        // Layout do PDF: Código no início, Produto no meio
+        const matchInicio = antesPreco.match(/^([0-9A-Za-z_-]{4,20})\s+(.+)$/);
         if (matchInicio && /\d/.test(matchInicio[1])) {
-          codigo = matchInicio[1].trim();
+          codigo = limparTexto(matchInicio[1]);
           nome = limparTexto(matchInicio[2]);
         } else {
-          const matchFim = antesPreco.match(/^(.+?)\s+([A-Za-z0-9_-]{3,18})$/);
+          // Fallback caso venha Nome no início e Código no fim
+          const matchFim = antesPreco.match(/^(.+?)\s+([0-9A-Za-z_-]{4,20})$/);
           if (matchFim && /\d/.test(matchFim[2])) {
             nome = limparTexto(matchFim[1]);
-            codigo = matchFim[2].trim();
+            codigo = limparTexto(matchFim[2]);
           }
         }
 
-        if (!nome || !codigo) continue;
-        if (/^\.+$/.test(codigo) || /^\.+$/.test(nome)) continue;
-        if (nome.length < 2) continue;
+        if (!nome || !codigo || nome.length < 2) continue;
+        if (/^\(?\s*descontinuad/i.test(nome)) continue;
 
         const chave = `${codigo}|${nome.toLowerCase()}|${preco}`;
         if (vistos.has(chave)) continue;
